@@ -455,6 +455,13 @@
         "replace_next": "Play next and clear queue"
       }
     },
+    "favorite_state": {
+      "options": {
+        "clear": "Clear",
+        "dislike": "Dislike",
+        "like": "Like"
+      }
+    },
     "media_type": {
       "options": {
         "album": "Album",
@@ -749,6 +756,28 @@
           "name": "Search options"
         }
       }
+    },
+    "set_favorite": {
+      "description": "Likes or dislikes an item in Music Assistant, or clears its favorite state. Liking an item also adds it to the library.",
+      "fields": {
+        "config_entry_id": {
+          "description": "Select the Music Assistant instance to use.",
+          "name": "[%key:component::music_assistant::services::search::fields::config_entry_id::name%]"
+        },
+        "media_id": {
+          "description": "URI of the item, for example from the 'Search Music Assistant' or 'Get library items' actions.",
+          "name": "Media ID"
+        },
+        "state": {
+          "description": "The favorite state to give the item.",
+          "name": "[%key:component::music_assistant::services::get_library::fields::favorite::name%]"
+        },
+        "username": {
+          "description": "[%key:component::music_assistant::common::username_description%]",
+          "name": "[%key:component::music_assistant::common::username_name%]"
+        }
+      },
+      "name": "Set favorite"
     },
     "set_sleep_timer": {
       "description": "Stops playback on a Music Assistant player after a duration, or at the end of the current item or chapter.",

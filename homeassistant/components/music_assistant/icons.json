@@ -48,6 +48,7 @@
     "play_queue_item": { "service": "mdi:playlist-play" },
     "remove_queue_item": { "service": "mdi:playlist-remove" },
     "search": { "service": "mdi:magnify" },
+    "set_favorite": { "service": "mdi:heart" },
     "set_sleep_timer": { "service": "mdi:sleep" },
     "transfer_queue": { "service": "mdi:arrow-collapse-right" }
   }

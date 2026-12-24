@@ -326,6 +326,33 @@ play_queue_item:
       selector:
         text:
 
+set_favorite:
+  fields:
+    config_entry_id:
+      required: true
+      selector:
+        config_entry:
+          integration: music_assistant
+    media_id:
+      required: true
+      example: "spotify://track/4uLU6hMCjMI75M1A2tKUQC"
+      selector:
+        text:
+    state:
+      required: true
+      example: "like"
+      selector:
+        select:
+          options:
+            - "like"
+            - "dislike"
+            - "clear"
+          translation_key: favorite_state
+    username:
+      example: "john"
+      selector:
+        text:
+
 set_sleep_timer:
   target:
     entity:

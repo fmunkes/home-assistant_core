@@ -38,7 +38,12 @@ from .const import (
     ATTR_TRACKS,
     DOMAIN,
 )
-from .helpers import catch_user_not_found, get_music_assistant_client, user_from_context
+from .helpers import (
+    catch_musicassistant_error,
+    catch_user_not_found,
+    get_music_assistant_client,
+    user_from_context,
+)
 from .schemas import (
     LIBRARY_RESULTS_SCHEMA,
     SEARCH_RESULT_SCHEMA,
@@ -79,6 +84,7 @@ class MusicAssistantService(StrEnum):
     CLEAR_SLEEP_TIMER = "clear_sleep_timer"
     REMOVE_QUEUE_ITEM = "remove_queue_item"
     MOVE_QUEUE_ITEM = "move_queue_item"
+    SET_FAVORITE = "set_favorite"
 
 
 class MusicAssistantServiceArgument(StrEnum):
@@ -117,6 +123,23 @@ class MusicAssistantServiceArgument(StrEnum):
     DURATION = "duration"
     SHIFT = "shift"
     PLAY_NEXT = "play_next"
+    STATE = "state"
+
+
+class FavoriteState(StrEnum):
+    """Favorite states a user can give an item."""
+
+    LIKE = "like"
+    DISLIKE = "dislike"
+    CLEAR = "clear"
+
+
+# Music Assistant stores the state as an optional bool
+FAVORITE_BY_STATE: dict[FavoriteState, bool | None] = {
+    FavoriteState.LIKE: True,
+    FavoriteState.DISLIKE: False,
+    FavoriteState.CLEAR: None,
+}
 
 
 @callback
@@ -171,6 +194,21 @@ def async_setup_services(hass: HomeAssistant) -> None:
             }
         ),
         supports_response=SupportsResponse.ONLY,
+    )
+    hass.services.async_register(
+        DOMAIN,
+        MusicAssistantService.SET_FAVORITE,
+        handle_set_favorite,
+        schema=probatio.Schema(
+            {
+                probatio.Required(CommonServiceArgument.CONFIG_ENTRY_ID): str,
+                probatio.Required(MusicAssistantServiceArgument.MEDIA_ID): cv.string,
+                probatio.Required(MusicAssistantServiceArgument.STATE): probatio.Coerce(
+                    FavoriteState
+                ),
+                probatio.Optional(MusicAssistantServiceArgument.USERNAME): cv.string,
+            }
+        ),
     )
 
     # Platform entity services
@@ -515,3 +553,20 @@ async def handle_get_library(call: ServiceCall) -> ServiceResponse:
         }
     )
     return response
+
+
+@catch_musicassistant_error
+async def handle_set_favorite(call: ServiceCall) -> None:
+    """Handle set_favorite action."""
+    mass = get_music_assistant_client(
+        call.hass, call.data[CommonServiceArgument.CONFIG_ENTRY_ID]
+    )
+    username = call.data.get(MusicAssistantServiceArgument.USERNAME)
+    with catch_user_not_found(username):
+        await mass.music.set_item_favorite(
+            call.data[MusicAssistantServiceArgument.MEDIA_ID],
+            FAVORITE_BY_STATE[call.data[MusicAssistantServiceArgument.STATE]],
+            user=(
+                username if username is not None else user_from_context(call.context)
+            ),
+        )

@@ -1,14 +1,16 @@
 """Test Music Assistant actions."""
 
+from typing import Any
 from unittest.mock import AsyncMock, MagicMock, call
 
+from music_assistant_client.exceptions import InvalidServerVersion
 from music_assistant_client.helpers import LinkedUser
 from music_assistant_models.auth import AuthProviderType
 from music_assistant_models.enums import MediaType
 from music_assistant_models.errors import UserNotFoundError
 from music_assistant_models.media_items import SearchResults
 import pytest
-from pytest_homeassistant.common import MockConfigEntry
+from pytest_homeassistant.common import MockConfigEntry, MockUser
 from syrupy.assertion import SnapshotAssertion
 
 from homeassistant.components.music_assistant.const import DOMAIN
@@ -340,3 +342,107 @@ async def test_get_library_action_with_unknown_username(
         )
     assert err.value.translation_key == "invalid_username"
     assert err.value.translation_placeholders == {"username": "nobody"}
+
+
+@pytest.mark.parametrize(
+    ("schema_version", "action_data", "expected_kwargs"),
+    [
+        pytest.param(
+            136,
+            {
+                MusicAssistantServiceArgument.STATE: "like",
+                MusicAssistantServiceArgument.USERNAME: "john",
+            },
+            {"favorite": True, "require_schema": 136, "user": "john"},
+            id="like_given_user",
+        ),
+        pytest.param(
+            136,
+            {MusicAssistantServiceArgument.STATE: "dislike"},
+            {
+                "favorite": False,
+                "require_schema": 136,
+                "user": {
+                    "provider": "homeassistant",
+                    "user_id": "ha_user_1",
+                    "required": False,
+                },
+            },
+            id="dislike_calling_user",
+        ),
+        pytest.param(
+            135,
+            {MusicAssistantServiceArgument.STATE: "clear"},
+            {"favorite": None, "require_schema": 101},
+            id="clear_older_server",
+        ),
+    ],
+)
+async def test_set_favorite_action(
+    hass: HomeAssistant,
+    music_assistant_client: MagicMock,
+    schema_version: int,
+    action_data: dict[str, str],
+    expected_kwargs: dict[str, Any],
+) -> None:
+    """Test set_favorite sets the state of an item as the user."""
+    music_assistant_client.server_info.schema_version = schema_version
+    entry = await setup_integration_from_fixtures(hass, music_assistant_client)
+    MockUser(id="ha_user_1", is_owner=True).add_to_hass(hass)
+    await hass.services.async_call(
+        DOMAIN,
+        MusicAssistantService.SET_FAVORITE,
+        {
+            CommonServiceArgument.CONFIG_ENTRY_ID: entry.entry_id,
+            MusicAssistantServiceArgument.MEDIA_ID: "spotify://track/1",
+        }
+        | action_data,
+        blocking=True,
+        context=Context(user_id="ha_user_1"),
+    )
+    assert music_assistant_client.send_command.call_args == call(
+        "music/favorites/set_item", item="spotify://track/1", **expected_kwargs
+    )
+
+
+@pytest.mark.parametrize(
+    ("error", "translation_key", "translation_placeholders"),
+    [
+        pytest.param(
+            InvalidServerVersion("Command requires schema 136"),
+            "server_too_old",
+            None,
+            id="older_server",
+        ),
+        pytest.param(
+            UserNotFoundError("A user with user id or name john is not available."),
+            "invalid_username",
+            {"username": "john"},
+            id="unknown_username",
+        ),
+    ],
+)
+async def test_set_favorite_action_errors(
+    hass: HomeAssistant,
+    music_assistant_client: MagicMock,
+    error: Exception,
+    translation_key: str,
+    translation_placeholders: dict[str, str] | None,
+) -> None:
+    """Test set_favorite raises translated errors for a given username."""
+    entry = await setup_integration_from_fixtures(hass, music_assistant_client)
+    music_assistant_client.send_command.side_effect = error
+    with pytest.raises(ServiceValidationError) as err:
+        await hass.services.async_call(
+            DOMAIN,
+            MusicAssistantService.SET_FAVORITE,
+            {
+                CommonServiceArgument.CONFIG_ENTRY_ID: entry.entry_id,
+                MusicAssistantServiceArgument.MEDIA_ID: "spotify://track/1",
+                MusicAssistantServiceArgument.STATE: "like",
+                MusicAssistantServiceArgument.USERNAME: "john",
+            },
+            blocking=True,
+        )
+    assert err.value.translation_key == translation_key
+    assert err.value.translation_placeholders == translation_placeholders
